@@ -399,7 +399,8 @@ let S;
 const merge=d=>{const o=JSON.parse(JSON.stringify(DEF));for(const k in (d||{})){if(k==='settings')Object.assign(o.settings,d.settings);else o[k]=d[k]}return o};
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-const unlocked=n=>n===1||S.settings.unlock||(n===10?[1,2,3,4,5,6,7,8,9].every(i=>S.cleared[i]):!!S.cleared[n-1]);
+const allCleared=()=>[1,2,3,4,5,6,7,8,9].every(i=>S.cleared[i]);
+const unlocked=n=>n<10||S.settings.unlock||allCleared();
 const islStars=n=>STAGES.reduce((s,t)=>s+(S.stars[n+'-'+t.id]||0),0);
 const totStars=()=>Object.values(S.stars).reduce((a,b)=>a+b,0);
 function rec(a,b,ok){const k=a+'x'+b,s=S.stats[k]||[0,0];s[ok?0:1]++;S.stats[k]=s;save()}
@@ -583,8 +584,9 @@ function finish(cfg,stars,o={}){
   let sticker=null,unlock=null,next=null;
   const isl=cfg.island&&!cfg.free&&cfg.island<10;
   if(isl&&stars>0){const k=cfg.island+'-'+cfg.stage;S.stars[k]=Math.max(S.stars[k]||0,stars)}
-  if(o.win&&isl&&cfg.stage==='battle'){const n=cfg.island;if(!S.cleared[n]){S.cleared[n]=1;unlock=n<9?`${n+1} 號島・${ISL[n+1].name}`:'魔王城'}if(!S.stickers[n]){S.stickers[n]=1;sticker=n}
-    next=n<9?{label:`前往 ${n+1} 號島`,go:()=>{closeGame();openIsland(n+1)}}:{label:'挑戰魔王城',go:()=>{closeGame();openBoss()}}}
+  if(o.win&&isl&&cfg.stage==='battle'){const n=cfg.island;if(!S.cleared[n]){S.cleared[n]=1;if(allCleared())unlock='魔王城'}if(!S.stickers[n]){S.stickers[n]=1;sticker=n}
+    const nx=[1,2,3,4,5,6,7,8].map(j=>(n-1+j)%9+1).find(i=>!S.cleared[i]);
+    next=nx?{label:`去 ${nx} 號島`,go:()=>{closeGame();openIsland(nx)}}:{label:'挑戰魔王城',go:()=>{closeGame();openBoss()}}}
   if(o.win&&isl&&cfg.stage!=='battle'){const i=STAGES.findIndex(s=>s.id===cfg.stage),ns=STAGES[i+1];next={label:`下一關：${ns.name}`,go:()=>startStage(cfg.island,ns.id)}}
   if(o.win&&cfg.stage==='boss'){S.bossWon=1;if(!S.stickers.boss){S.stickers.boss=1;sticker='boss'}}
   save();
@@ -619,7 +621,7 @@ function drawMap(){
   let s=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs><linearGradient id="seaG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55d8e6"/><stop offset="1" stop-color="#1aa3c6"/></linearGradient><radialGradient id="shal"><stop offset=".55" stop-color="#9af0f2" stop-opacity=".95"/><stop offset="1" stop-color="#9af0f2" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#seaG)"/>`;
   for(let i=0,c=Math.round(W*H/7000);i<c;i++){const x=rnd()*W,y=rnd()*H,w=12+rnd()*16;s+=`<path d="M${x.toFixed(0)} ${y.toFixed(0)}q${w/4} -5 ${w/2} 0t${w/2} 0" stroke="#fff" stroke-opacity=".32" stroke-width="2.5" fill="none" stroke-linecap="round"/>`}
   s+=`<path d="M${pts[0][0]} ${pts[0][1]}${seg.join('')}" stroke="#fff" stroke-opacity=".9" stroke-width="5" stroke-dasharray="1 13" stroke-linecap="round" fill="none"/>`;
-  if(k>0)s+=`<path d="M${pts[0][0]} ${pts[0][1]}${seg.slice(0,k).join('')}" stroke="#ffc93c" stroke-width="7" stroke-dasharray="1 12" stroke-linecap="round" fill="none"/>`;
+  seg.forEach((g,i)=>{if(S.cleared[i+1]&&(i===8?S.bossWon:S.cleared[i+2]))s+=`<path d="M${pts[i][0]} ${pts[i][1]}${g}" stroke="#ffc93c" stroke-width="7" stroke-dasharray="1 12" stroke-linecap="round" fill="none"/>`});
   pts.forEach(([x,y],i)=>{s+=`<ellipse cx="${x}" cy="${y+r*.3}" rx="${r*1.6}" ry="${r*.95}" fill="url(#shal)"/>`;if(i===9){s+=castle(x,y,r);return}const I=ISL[i+1];s+=`<ellipse cx="${x}" cy="${y+r*.32}" rx="${r*1.1}" ry="${r*.56}" fill="#e2ac4f"/><ellipse cx="${x}" cy="${y+r*.2}" rx="${r*1.1}" ry="${r*.56}" fill="#ffe6a0"/><ellipse cx="${x}" cy="${y+r*.08}" rx="${r*.88}" ry="${r*.42}" fill="${I.col2}"/><ellipse cx="${x}" cy="${y}" rx="${r*.88}" ry="${r*.4}" fill="${I.col}"/>`;if(i%2===0)s+=palm(x-r*.85,y+r*.05,r/60)});
   s+='</svg>';
   let h='';
@@ -640,7 +642,7 @@ $('#sheet').onclick=e=>{if(e.target.id==='sheet')closeSheet()};
 const s3=n=>`<span class="s3">${[0,1,2].map(i=>STAR.replace('<svg','<svg class="'+(i<n?'on':'')+'"')).join('')}</span>`;
 const head=(t,sub,c,spr)=>`<div class="shd" style="--c:${c}">${spr?`<div class="spr">${spr}</div>`:''}<h2>${t}${sub?`<small>${sub}</small>`:''}</h2><button class="ib" data-close aria-label="關閉">${ic('x')}</button></div>`;
 function openIsland(n){const I=ISL[n];
-  openSheet(head(`${n} 號島・${I.name}`,`${n} 的乘法　${n}×1 ～ ${n}×9`,I.col,sprite(I.mon))+`<div class="sbody">${STAGES.map(t=>`<button class="stg ${t.id==='battle'?'gate':''}" data-st="${t.id}" style="--c:${I.col}"><span class="si">${ic(t.icon)}</span><span class="st"><b>${t.name}${t.id==='battle'?'<em>過關</em>':''}</b><small>${t.id==='battle'?`打敗${I.mname}，開放下一座島`:t.desc}</small></span>${s3(S.stars[n+'-'+t.id]||0)}</button>`).join('')}</div>`,el=>{el.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{closeSheet();startStage(n,b.dataset.st)})});
+  openSheet(head(`${n} 號島・${I.name}`,`${n} 的乘法　${n}×1 ～ ${n}×9`,I.col,sprite(I.mon))+`<div class="sbody">${STAGES.map(t=>`<button class="stg ${t.id==='battle'?'gate':''}" data-st="${t.id}" style="--c:${I.col}"><span class="si">${ic(t.icon)}</span><span class="st"><b>${t.name}${t.id==='battle'?'<em>過關</em>':''}</b><small>${t.id==='battle'?`打敗${I.mname}，收集怪獸朋友`:t.desc}</small></span>${s3(S.stars[n+'-'+t.id]||0)}</button>`).join('')}</div>`,el=>{el.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{closeSheet();startStage(n,b.dataset.st)})});
   say(L['i'+n])}
 function openBoss(){openSheet(head('魔王城・最終決戰','2 到 9 的乘法全部混在一起',BOSS.col,sprite('boss'))+`<div class="sbody"><p style="margin-top:0">亂數魔王有 15 點血，每題只有 12 秒！選擇題和按數字輪流出現，連續答對 3 題會打出「暴擊」。你有 5 顆愛心。</p><button class="btn sun" style="width:100%" id="goBoss">${ic('sword')}挑戰魔王</button></div>`,el=>{el.querySelector('#goBoss').onclick=()=>{closeSheet();startBoss()}});say('魔王城，最終決戰！準備好了嗎？')}
 function openFree(){const sel=new Set([2,3]);let mode='battle';
@@ -667,7 +669,7 @@ function openSettings(){const s=S.settings;let armed=false;
   <div class="row"><label for="sVox">說話的聲音</label><select id="sVox">${Object.entries(VOX).map(([k,v])=>`<option value="${k}" ${s.vox===k?'selected':''}>${v}</option>`).join('')}<option value="device" ${s.vox==='device'?'selected':''}>這台裝置的語音${VOICE?'（'+esc(VOICE.name)+'）':''}</option></select></div>
   <div class="row"><span class="note">曉臻、曉雨是預先錄好的台灣華語語音，每台裝置聽起來都一樣。</span><button class="btn small" id="sTest">${ic('speaker')}試聽</button></div>
   <div class="row" style="flex-direction:column;align-items:stretch"><label for="sName">小勇者的名字（會寫在證書上）</label><input type="text" id="sName" maxlength="12" value="${esc(s.name||'')}" placeholder="例如：小明"></div>
-  <label class="row"><span>家長模式：所有島嶼直接開放</span><input type="checkbox" class="sw" id="sUnlock" ${s.unlock?'checked':''}></label>
+  <label class="row"><span>家長模式：魔王城直接開放</span><input type="checkbox" class="sw" id="sUnlock" ${s.unlock?'checked':''}></label>
   <div class="row"><span>清除所有星星和紀錄</span><button class="btn small coral" id="sReset">重設進度</button></div></div>`,el=>{
     const ch=(id,key,fn)=>{el.querySelector(id).onchange=e=>{s[key]=e.target.checked;save();if(fn)fn()}};
     ch('#sVoice','voice');ch('#sSound','sound');ch('#sMusic','music',()=>{s.music?bgmStart():bgmStop();musicIcon()});ch('#sUnlock','unlock',renderMap);
